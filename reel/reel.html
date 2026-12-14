@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Ask Big Bonus — Reel</title>
+<style>
+@font-face{font-family:'Anton';src:url(fonts/anton-latin-400-normal.woff2) format('woff2');}
+@font-face{font-family:'Inter';font-weight:700;src:url(fonts/inter-latin-700-normal.woff2) format('woff2');}
+@font-face{font-family:'Inter';font-weight:800;src:url(fonts/inter-latin-800-normal.woff2) format('woff2');}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;background:#000;overflow:hidden}
+#stage{position:absolute;inset:0;width:1080px;height:1920px;overflow:hidden;background:#050403}
+canvas{position:absolute;inset:0}
+.layer{position:absolute;left:0;width:1080px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0;will-change:transform,opacity}
+.big{font-family:'Anton';text-transform:uppercase;color:#f5f0e6;line-height:1.02;letter-spacing:2px}
+.gold{background:linear-gradient(180deg,#ffe28a 0%,#f0c14b 45%,#c98a0a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.small{font-family:'Inter';font-weight:700;color:#b8a583;letter-spacing:6px;text-transform:uppercase;font-size:34px}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#bar{position:absolute;left:60px;right:60px;top:84px;height:6px;border-radius:3px;background:rgba(255,255,255,.14)}
+#bar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#d4a017,#f0c14b);box-shadow:0 0 14px rgba(240,193,75,.8)}
+#logo{width:900px;filter:drop-shadow(0 0 40px rgba(240,193,75,.55))}
+#btn{font-family:'Inter';font-weight:800;font-size:44px;letter-spacing:3px;text-transform:uppercase;color:#151004;background:#f0c14b;padding:38px 78px;border-radius:24px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" width="1080" height="1920"></canvas>
+
+  <div class="layer" id="s_wait" style="top:0;height:1920px"><div class="big" style="font-size:420px">WAIT.</div></div>
+  <div class="layer" id="s_dont" style="top:0;height:1920px">
+    <div class="big" style="font-size:210px">DON'T<br><span class="gold">SCROLL.</span></div>
+    <div class="small" id="tease" style="margin-top:70px;font-size:36px">The last 3 seconds change everything</div>
+  </div>
+  <div class="layer" id="s_l1" style="top:0;height:1920px"><div class="big" style="font-size:190px">SOMETHING<br><span class="gold">HUGE</span></div></div>
+  <div class="layer" id="s_l2" style="top:0;height:1920px"><div class="big" style="font-size:190px">HAS BEEN<br>BUILT</div></div>
+  <div class="layer" id="s_l3" style="top:0;height:1920px"><div class="big" style="font-size:190px">IN <span class="gold">SILENCE.</span></div></div>
+  <div class="layer" id="s_now" style="top:0;height:1920px"><div class="big" style="font-size:150px;letter-spacing:10px">AND NOW...</div></div>
+
+  <div class="layer" id="s_cd" style="top:0;height:1920px">
+    <svg width="900" height="900" viewBox="0 0 900 900" style="position:absolute;left:90px;top:510px">
+      <circle cx="450" cy="450" r="410" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="10"/>
+      <circle id="ring" cx="450" cy="450" r="410" fill="none" stroke="#f0c14b" stroke-width="14" stroke-linecap="round" transform="rotate(-90 450 450)" stroke-dasharray="2576" stroke-dashoffset="0"/>
+    </svg>
+    <div class="big" id="num" style="font-size:760px;line-height:1">3</div>
+  </div>
+
+  <div class="layer" id="s_logo" style="top:0;height:1500px"><img id="logo" src="logo.png"></div>
+  <div class="layer" id="s_soon" style="top:900px;height:300px"><div class="big gold" id="soon" style="font-size:160px;letter-spacing:8px;white-space:nowrap">COMING SOON</div></div>
+  <div class="layer" id="s_sub" style="top:1130px;height:120px"><div class="small" style="font-size:38px;color:#f5f0e6">Exclusive bonuses &amp; rewards</div></div>
+  <div class="layer" id="s_btn" style="top:1290px;height:140px"><div id="btn">Join the waitlist</div></div>
+  <div class="layer" id="s_bio" style="top:1450px;height:100px"><div class="small" style="font-size:32px">Link in bio</div></div>
+
+  <div id="bar"><i id="barfill"></i></div>
+  <div id="flash"></div>
+</div>
+
+<script>
+const W=1080,H=1920,DUR=16;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const stage=$('stage');
+
+// ---------- helpers ----------
+function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const expo=x=>x>=1?1:1-Math.pow(2,-10*x);
+const back=x=>{const c=2.2;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const lerp=(a,b,t)=>a+(b-a)*t;
+const noise=(t,s)=>Math.sin(t*127.1+s*311.7)*Math.sin(t*269.5+s*183.3);
+
+// particle fields (seeded -> deterministic frames)
+const R=rng(7);
+const dust=Array.from({length:90},()=>({x:R()*W,y:R()*H,r:1+R()*3.2,v:20+R()*60,d:(R()-.5)*20,a:.2+R()*.6,ph:R()*6.28,c:R()<.8?[240,193,75]:[80,170,255]}));
+const burst=Array.from({length:260},()=>{const a=R()*Math.PI*2,sp=250+R()*1500;return{a,sp,r:1.5+R()*4,life:.9+R()*1.6,c:R()<.75?[255,215,110]:[90,175,255]}});
+
+// ---------- timeline ----------
+// impulses that shake the camera: [time, amplitude]
+const HITS=[[.5,38],[1.75,30],[3.5,34],[4.35,34],[5.2,40],[7.0,28],[8.0,38],[9.0,50],[10.5,90],[13.0,22]];
+const T={wait:.5,dont:1.75,l1:3.5,l2:4.35,l3:5.2,now:6.1,cd:7.0,black:9.9,logo:10.5,soon:13.0};
+
+function shake(t){
+  let a=0;
+  for(const[h,amp]of HITS){if(t>=h){a+=amp*Math.exp(-(t-h)*7)}}
+  // rising tremor during the countdown
+  if(t>=T.cd&&t<T.black){a+=lerp(3,22,(t-T.cd)/(T.black-T.cd))}
+  if(t>=T.l1&&t<T.cd&&t<T.now){a+=3}
+  return a;
+}
+
+// reveal one block with a slam-in + short glitch; returns glitch amount
+function block(el,t,t0,t1,opt={}){
+  const from=opt.from??2.4, d=opt.d??.22;
+  const k=(t-t0)/d;
+  if(t<t0||t>=t1){el.style.opacity=0;return 0}
+  const out=clamp((t1-t)/.08);
+  const e=expo(clamp(k));
+  const s=lerp(from,1,e);
+  // slow push-in while it sits on screen for extra tension
+  const push=1+0.045*(t-t0);
+  el.style.opacity=out*clamp(k*5);
+  el.style.transform=`scale(${s*push})`;
+  el.style.filter=k<1?`blur(${(1-e)*14}px)`:'none';
+  const g=clamp(1-(t-t0)/.35);
+  const big=el.querySelector('.big');
+  if(big){
+    const ox=(noise(t*60,1)*22*g).toFixed(1), oy=(noise(t*60,2)*8*g).toFixed(1);
+    big.style.textShadow=g>0.02?`${ox}px ${oy}px 0 rgba(59,155,240,.9), ${-ox}px ${-oy}px 0 rgba(255,60,60,.8)`:'none';
+  }
+  return g;
+}
+
+// ---------- background ----------
+function background(t){
+  // base: gets tenser (darker, tighter) until the black, then blooms
+  ctx.fillStyle='#050403';ctx.fillRect(0,0,W,H);
+
+  let glowA=.18, glowR=900;
+  if(t<T.cd){glowA=.14+.0*t}
+  if(t>=T.cd&&t<T.black){const k=(t-T.cd)/(T.black-T.cd);glowA=.16+.3*k;glowR=900-250*k}
+  if(t>=T.logo){const k=clamp((t-T.logo)/1.2);glowA=lerp(.9,.34,expo(k));glowR=lerp(1800,1000,expo(k))}
+  if(t>=T.black&&t<T.logo){glowA=0}
+  // pulsing heartbeat in the glow before the countdown
+  const beat=Math.pow(Math.max(0,Math.sin(t*(t<T.cd?5.2:9+ (t-T.cd)*2))),6);
+  const cy=t>=T.logo?600:H*.5;
+  const g=ctx.createRadialGradient(W/2,cy,0,W/2,cy,glowR);
+  g.addColorStop(0,`rgba(212,160,23,${glowA*(1+.5*beat)})`);
+  g.addColorStop(.5,`rgba(212,160,23,${glowA*.25})`);
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  // grid
+  ctx.save();
+  ctx.globalAlpha=t>=T.black&&t<T.logo?0:.07;
+  ctx.strokeStyle='#f5f0e6';ctx.lineWidth=1;
+  const off=(t*40)%90;
+  ctx.beginPath();
+  for(let x=0;x<=W;x+=90){ctx.moveTo(x,0);ctx.lineTo(x,H)}
+  for(let y=-90;y<=H;y+=90){ctx.moveTo(0,y+off);ctx.lineTo(W,y+off)}
+  ctx.stroke();ctx.restore();
+
+  // dust
+  if(!(t>=T.black&&t<T.logo)){
+    for(const p of dust){
+      const y=((p.y-p.v*t)%H+H)%H, x=p.x+p.d*t+Math.sin(t+p.ph)*10;
+      const a=p.a*(.6+.4*Math.sin(t*2+p.ph));
+      ctx.beginPath();ctx.arc(x,y,p.r,0,6.283);
+      ctx.fillStyle=`rgba(${p.c},${a})`;ctx.shadowColor=`rgba(${p.c},${a})`;ctx.shadowBlur=10;ctx.fill();
+    }
+    ctx.shadowBlur=0;
+  }
+
+  // logo reveal: rays, shockwaves, burst
+  if(t>=T.logo){
+    const k=t-T.logo;
+    // rays
+    const rayA=clamp(1-k/2.2)*.5+.08;
+    ctx.save();ctx.translate(W/2,600);ctx.rotate(k*.25);
+    for(let i=0;i<16;i++){
+      ctx.rotate(Math.PI*2/16);
+      const gr=ctx.createLinearGradient(0,0,0,1500);
+      gr.addColorStop(0,`rgba(255,220,120,${rayA})`);gr.addColorStop(1,'rgba(255,220,120,0)');
+      ctx.fillStyle=gr;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-38,1500);ctx.lineTo(38,1500);ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+    // shockwave rings
+    for(let i=0;i<3;i++){
+      const kk=k-i*.12;if(kk<0)continue;
+      const r=expo(clamp(kk/1.1))*1300, a=clamp(1-kk/1.1);
+      ctx.beginPath();ctx.arc(W/2,600,r,0,6.283);
+      ctx.strokeStyle=`rgba(255,225,140,${a*.8})`;ctx.lineWidth=lerp(26,2,clamp(kk/1.1));ctx.stroke();
+    }
+    // particle burst
+    for(const p of burst){
+      if(k>p.life)continue;
+      const e=1-Math.pow(1-clamp(k/p.life),2.2);
+      const x=W/2+Math.cos(p.a)*p.sp*e*.9, y=600+Math.sin(p.a)*p.sp*e*.9+120*k*k;
+      const a=1-clamp(k/p.life);
+      ctx.beginPath();ctx.arc(x,y,p.r*(1+a),0,6.283);
+      ctx.fillStyle=`rgba(${p.c},${a})`;ctx.shadowColor=`rgba(${p.c},${a})`;ctx.shadowBlur=14;ctx.fill();
+    }
+    ctx.shadowBlur=0;
+  }
+
+  // vignette — closes in during countdown
+  let vin=.65;
+  if(t>=T.cd&&t<T.black)vin=lerp(.65,.97,(t-T.cd)/(T.black-T.cd));
+  if(t>=T.logo)vin=lerp(.9,.6,expo(clamp((t-T.logo)/1.5)));
+  const v=ctx.createRadialGradient(W/2,H/2,H*.18,W/2,H/2,H*.72);
+  v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(0,0,0,${vin})`);
+  ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+
+  // letterbox bars squeeze in during the countdown for pressure
+  if(t>=T.cd&&t<T.black){
+    const k=expo(clamp((t-T.cd)/1.2))*110;
+    ctx.fillStyle='#000';ctx.fillRect(0,0,W,k);ctx.fillRect(0,H-k,W,k);
+  }
+}
+
+// ---------- frame ----------
+function render(t){
+  background(t);
+
+  // text beats
+  block($('s_wait'),t,T.wait,T.dont-.02,{from:3});
+  block($('s_dont'),t,T.dont,T.l1-.02,{from:2.4});
+  // retention tease blinks
+  $('tease').style.opacity=(t>T.dont+.5)?(0.55+.45*Math.sin(t*9)):0;
+  block($('s_l1'),t,T.l1,T.l2-.02,{from:2.6,d:.18});
+  block($('s_l2'),t,T.l2,T.l3-.02,{from:2.6,d:.18});
+  block($('s_l3'),t,T.l3,T.now-.02,{from:2.8,d:.2});
+  // "AND NOW..." slow fade-in, no slam
+  {
+    const el=$('s_now');
+    if(t>=T.now&&t<T.cd){
+      const k=(t-T.now)/.7;el.style.opacity=clamp(k)*clamp((T.cd-t)/.06);
+      el.style.transform=`scale(${1+.05*(t-T.now)})`;el.style.filter='none';
+      el.querySelector('.big').style.textShadow='none';
+    }else el.style.opacity=0;
+  }
+
+  // countdown
+  {
+    const el=$('s_cd');
+    if(t>=T.cd&&t<T.black){
+      const n=3-Math.floor(t-T.cd);          // 3,2,1
+      const k=(t-T.cd)%1;                    // phase inside this second
+      const num=$('num');num.textContent=Math.max(1,n);
+      const s=lerp(1.5,1,expo(clamp(k/.22)));
+      const hot=(t-T.cd)/(T.black-T.cd);
+      const col=`rgb(255,${Math.round(lerp(236,255,hot))},${Math.round(lerp(190,255,hot))})`;
+      num.style.color=col;
+      const g=clamp(1-k/.3), ox=(noise(t*70,3)*30*g).toFixed(1);
+      num.style.textShadow=`${ox}px 0 0 rgba(59,155,240,.9), ${-ox}px 0 0 rgba(255,60,60,.8), 0 0 ${40+90*hot}px rgba(240,193,75,${.4+.5*hot})`;
+      el.style.opacity=1;el.style.transform=`scale(${s})`;el.style.filter='none';
+      $('ring').setAttribute('stroke-dashoffset',(2576*k).toFixed(1));
+      $('ring').setAttribute('stroke',hot>.66?'#ffffff':'#f0c14b');
+    }else el.style.opacity=0;
+  }
+
+  // logo + closing beats
+  {
+    const el=$('s_logo');
+    if(t>=T.logo){
+      const k=(t-T.logo)/.55;
+      const e=back(clamp(k));
+      el.style.opacity=clamp(k*6);
+      el.style.transform=`scale(${lerp(3.2,1,e)})`;
+      el.style.filter=k<1?`blur(${(1-clamp(k))*18}px)`:'none';
+      // subtle breathing after the hit
+      if(k>=1)el.style.transform=`scale(${1+.012*Math.sin((t-T.logo)*2.4)})`;
+      // shift logo up to a nicer spot (center 600)
+      el.style.top='0px';
+    }else el.style.opacity=0;
+  }
+  // position logo layer so its center sits near y=600
+  $('s_logo').style.height='1200px';
+
+  {
+    const el=$('s_soon'),k=(t-T.soon)/.5;
+    if(t>=T.soon){
+      el.style.opacity=clamp(k*4);
+      const sp=lerp(60,8,expo(clamp(k)));
+      $('soon').style.letterSpacing=sp+'px';
+      el.style.transform=`scale(${lerp(1.25,1,expo(clamp(k)))})`;
+      el.style.filter=k<1?`blur(${(1-clamp(k))*10}px)`:'none';
+    }else el.style.opacity=0;
+  }
+  const late=(id,t0)=>{const el=$(id),k=(t-t0)/.5;if(t>=t0){el.style.opacity=clamp(k*3);el.style.transform=`translateY(${lerp(40,0,expo(clamp(k)))}px)`}else el.style.opacity=0};
+  late('s_sub',T.soon+.5);
+  late('s_btn',T.soon+.9);
+  late('s_bio',T.soon+1.4);
+  // pulsing CTA
+  if(t>=T.soon+1.2){const p=1+.045*Math.sin((t-T.soon)*7);$('btn').style.transform=`scale(${p})`;$('btn').style.boxShadow=`0 0 ${40+40*Math.sin((t-T.soon)*7)}px rgba(240,193,75,.7)`}
+
+  // camera shake on the whole stage
+  const a=shake(t);
+  stage.style.transform=`translate(${(noise(t*90,5)*a).toFixed(1)}px,${(noise(t*90,9)*a).toFixed(1)}px) rotate(${(noise(t*80,4)*a*.02).toFixed(3)}deg) scale(1.06)`;
+
+  // white flash on impact
+  let f=0;
+  if(t>=T.logo)f=Math.max(f,clamp(1-(t-T.logo)/.45));
+  if(t>=T.wait&&t<T.wait+.1)f=Math.max(f,.5);
+  if(t>=T.dont&&t<T.dont+.06)f=Math.max(f,.35);
+  $('flash').style.opacity=f;
+
+  // progress bar (keeps eyes on the screen to the end)
+  $('barfill').style.width=(100*t/DUR)+'%';
+  $('bar').style.opacity=(t>=T.black&&t<T.logo)?0:1;
+}
+window.render=render;
+window.DUR=DUR;
+render(0);
+document.fonts.ready.then(()=>{window.READY=true});
+</script>
+</body>
+</html>
